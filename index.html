@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Organizational Chart</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* --- GENERAL & TOOLBAR STYLES --- */
+        :root { --border-color: #eef2f7; --background-color: #f8fafc; --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.06); }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background-color);
+            color: #1e293b;
+            min-height: 100vh;
+        }
+        .container { max-width: 100%; padding: 20px; }
+        
+        /* --- STICKY & MODERN TOOLBAR --- */
+        .toolbar {
+            background: white; padding: 12px 15px; border-radius: 12px; margin-bottom: 20px;
+            border: 1px solid var(--border-color); box-shadow: var(--card-shadow);
+            display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+            position: sticky; top: 10px; z-index: 100;
+        }
+        .toolbar button, .toolbar select, .toolbar input[type="text"] {
+            padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+            background-color: #ffffff; color: #374151; cursor: pointer;
+            font-size: 14px; font-weight: 500; transition: all 0.2s ease;
+            display: inline-flex; align-items: center; gap: 8px;
+        }
+        .toolbar button:hover { background-color: #f9fafb; border-color: #9ca3af; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); }
+        .toolbar button i { color: #6b7280; }
+        #sheetUrl { flex: 1; min-width: 250px; font-size: 13px; }
+        .toolbar-group { display: flex; gap: 8px; align-items: center; }
+        .toolbar-separator { width: 1px; background: var(--border-color); height: 25px; margin: 0 8px; }
+        .employee-count { margin-left: auto; color: #4b5563; font-weight: 500; font-size: 14px; }
+        
+        /* --- CHART WRAPPER & LINES --- */
+        .chart-wrapper {
+            background: white; border-radius: 12px; padding: 40px 20px;
+            border: 1px solid var(--border-color); box-shadow: var(--card-shadow);
+            overflow: auto; text-align: center; margin-top: 20px;
+        }
+        .org-chart { display: inline-flex; flex-direction: column; align-items: center; transform-origin: top center; transition: transform 0.3s ease; }
+        .org-chart ul { display: flex; position: relative; padding-top: 60px; }
+        .org-chart ul::before { content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%); border-left: 2px solid #e5e7eb; width: 0; height: 30px; }
+        .org-chart li { list-style-type: none; position: relative; padding: 30px 10px 0 10px; }
+        .org-chart li::before, .org-chart li::after { content: ''; position: absolute; top: 0; right: 50%; border-top: 2px solid #e5e7eb; width: 50%; height: 30px; }
+        .org-chart li::after { right: auto; left: 50%; border-left: 2px solid #e5e7eb; }
+        .org-chart li:only-child::after, .org-chart li:only-child::before { display: none; }
+        .org-chart li:only-child { padding-top: 0; }
+        .org-chart li:first-child::before, .org-chart li:last-child::after { border: 0 none; }
+        .org-chart li:last-child::before { border-right: 2px solid #e5e7eb; border-radius: 0 5px 0 0; }
+        .org-chart li:first-child::after { border-radius: 5px 0 0 0; }
+        .node-wrapper > .node::after { content: ''; position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%); border-left: 2px solid #e5e7eb; width: 0; height: 30px; }
+
+        /* --- FINAL, HIGH-CONTRAST NODE (CARD) STYLES --- */
+        .node {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 220px; /* Reduced width */
+            position: relative;
+            display: inline-block;
+        }
+        .node:hover { transform: translateY(-5px); box-shadow: 0 8px 24px rgba(0,0,0,0.1); border-color: #d1d5db; }
+        .node-header { padding: 12px; text-align: left; }
+        .node-badge { float: right; background: #f3f4f6; color: #4b5563; padding: 3px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+        .node-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: #111827; }
+        .node-position { font-size: 12px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .node-content { padding: 12px; border-top: 1px solid var(--border-color); }
+        .node-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+        
+        /* --- FONT SIZE CORRECTION --- */
+        .stat-value {
+            font-size: 14px; /* Reduced from 18px */
+            font-weight: 600;
+            color: #111827;
+        }
+        .stat-label {
+            font-size: 8px;  /* Reduced from 9px */
+            color: #9ca3af;
+            margin-top: 4px;
+            text-transform: uppercase;
+            font-weight: 500;
+            letter-spacing: 0.8px;
+            white-space: nowrap; /* Prevent wrapping */
+        }
+        .toggle-btn {
+            position: absolute; bottom: -15px; left: 50%; transform: translateX(-50%);
+            width: 30px; height: 30px; border-radius: 50%;
+            background: white; color: #9ca3af; border: 1px solid #e5e7eb;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px; font-weight: 400; cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1); z-index: 10;
+        }
+        .toggle-btn:hover { background: #f9fafb; color: #111827; }
+
+        /* CEO Card Specific Style */
+        .node.is-ceo .node-header {
+            background: linear-gradient(135deg, #6d28d9 0%, #4f46e5 100%);
+            border-radius: 11px 11px 0 0;
+            color: white;
+        }
+        .node.is-ceo .node-name { color: white; }
+        .node.is-ceo .node-position { color: white; opacity: 0.8; }
+        .node.is-ceo .node-badge { background: rgba(255,255,255,0.15); color: white; }
+        
+        /* --- MODAL, LOADING & ERROR STYLES --- */
+        .modal, .modal-content, .modal-header, .modal-title, .modal-subtitle, .modal-body, .close-btn, .loading, .error, .info { /* Unchanged for brevity */ }
+        .modal { display: none; position: fixed; z-index: 1000; top: 0; left: 0; width: 100%; height: 100%; background: rgba(17, 24, 39, 0.6); backdrop-filter: blur(5px); justify-content: center; align-items: center; }
+        .modal-content { background: white; border-radius: 12px; max-width: 600px; width: 90%; max-height: 90vh; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.2); animation: fadeIn 0.3s ease-out; }
+        .modal-header { padding: 20px 30px; position: relative; background: var(--background-color); border-bottom: 1px solid var(--border-color); }
+        .modal-title { font-size: 22px; font-weight: 700; color: #111827; margin-bottom: 4px; }
+        .modal-subtitle { color: #6b7280; font-size: 15px; }
+        .close-btn { position: absolute; top: 15px; right: 20px; font-size: 28px; cursor: pointer; color: #9ca3af; transition: color 0.2s; }
+        .close-btn:hover { color: #4b5563; }
+        .modal-body { padding: 30px; overflow-y: auto; }
+        .modal-section { margin-bottom: 25px; }
+        .modal-section h4 { font-size: 14px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 15px; border-bottom: 1px solid #f3f4f6; padding-bottom: 8px; }
+        .modal-body p, .modal-body .info-grid { margin: 12px 0; line-height: 1.7; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .modal-body strong { color: #4b5563; font-weight: 600; display: block; font-size: 13px; }
+        .modal-body span { font-size: 15px; color: #111827; }
+        .modal-body pre { background: #f9fafb; border: 1px solid #f3f4f6; border-radius: 8px; padding: 15px; font-family: inherit; font-size: 14px; white-space: pre-wrap; line-height: 1.8; }
+        .loading, .error, .info { text-align: center; padding: 40px; font-size: 16px; }
+        .error { background: #fee2e2; color: #991b1b; border-radius: 8px; border: 1px solid #fecaca; }
+        .info { background: #f3f4f6; color: #374151; border-radius: 8px; }
+        .loading { color: #4f46e5; font-weight: 500; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Toolbar (Unchanged) -->
+        <div class="toolbar">
+            <div class="toolbar-group">
+                <input type="text" id="sheetUrl" placeholder="Enter Google Sheets CSV URL...">
+                <button onclick="loadFromURL()" title="Load from URL"><i class="fas fa-sync-alt"></i></button>
+                <input type="file" id="csvFile" accept=".csv" onchange="loadFromFile(event)" style="display: none;">
+                <button onclick="document.getElementById('csvFile').click()" title="Upload CSV File"><i class="fas fa-upload"></i></button>
+            </div>
+            <div class="toolbar-separator"></div>
+            <div class="toolbar-group">
+                <button onclick="expandAll()" title="Expand All"><i class="fas fa-expand-arrows-alt"></i></button>
+                <button onclick="collapseAll()" title="Collapse All"><i class="fas fa-compress-arrows-alt"></i></button>
+                <select id="deptFilter" onchange="filterByDepartment()">
+                    <option value="">All Departments</option>
+                </select>
+            </div>
+            <div class="toolbar-separator"></div>
+            <div class="toolbar-group">
+                <button onclick="zoomOut()" title="Zoom Out"><i class="fas fa-search-minus"></i></button>
+                <button onclick="zoomIn()" title="Zoom In"><i class="fas fa-search-plus"></i></button>
+                <button onclick="zoomReset()" title="Reset Zoom"><i class="fas fa-expand"></i></button>
+            </div>
+            <div class="toolbar-separator"></div>
+            <button onclick="exportToCSV()" title="Export as CSV"><i class="fas fa-file-csv"></i> Export</button>
+            <div class="employee-count">Employees: <span id="count">0</span></div>
+        </div>
+        
+        <div class="chart-wrapper">
+            <div id="chart">
+                <div class="info">👆 Use the tools above to load organization data.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal (Unchanged) -->
+    <div id="modal" class="modal" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <span class="close-btn" onclick="closeModal()">&times;</span>
+                <div class="modal-title" id="modalName"></div>
+                <div class="modal-subtitle" id="modalPosition"></div>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- JAVASCRIPT LOGIC - ONLY createNodeDiv IS UPDATED ---
+        let allEmployees = [], filteredEmployees = [], expandedNodes = new Set(), currentScale = 1.0;
+        window.onload = () => {
+            const defaultUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRJfjraKJWWdiz3bPIuCgeVsBxYp__6fMX7hB3lDbgFtxtw95Tlq2WlfuTqHPHyEpGGbYnBL06wb20G/pub?output=csv";
+            document.getElementById('sheetUrl').value = defaultUrl; loadFromURL();
+        };
+        
+        function parseCSV(text) {
+            const lines = text.trim().replace(/\r/g, "").split('\n'); if (lines.length < 2) return [];
+            const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+            const data = [];
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i]; if (!line.trim()) continue;
+                const values = []; let current = ''; let inQuotes = false;
+                for (let j = 0; j < line.length; j++) {
+                    const char = line[j];
+                    if (char === '"' && line[j-1] !== '\\') inQuotes = !inQuotes;
+                    else if (char === ',' && !inQuotes) { values.push(current.trim().replace(/^"|"$/g, '')); current = ''; }
+                    else current += char;
+                }
+                values.push(current.trim().replace(/^"|"$/g, ''));
+                if (values.length >= headers.length) {
+                    const obj = {};
+                    headers.forEach((header, idx) => { obj[header] = values[idx] || ''; });
+                    if (obj.EmployeeBadge && obj.Name) data.push(obj);
+                }
+            }
+            return data;
+        }
+        async function loadFromURL() {
+            const url = document.getElementById('sheetUrl').value.trim();
+            if (!url) { alert('Please enter a URL!'); return; }
+            try {
+                document.getElementById('chart').innerHTML = '<div class="loading">📊 Loading data...</div>';
+                const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+                const response = await fetch(proxyUrl);
+                if (!response.ok) throw new Error(`Network response was not ok: ${response.statusText}`);
+                const text = await response.text(); processData(text);
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('chart').innerHTML = `<div class="error"><h3>⚠️ Could not load data</h3><p>Error: ${error.message}</p><p>Solutions: Ensure "Publish to web" is active, the link is in CSV format, or upload a CSV file directly.</p></div>`;
+            }
+        }
+        function loadFromFile(event) {
+            const file = event.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => processData(e.target.result); reader.readAsText(file);
+        }
+        function processData(csvText) {
+            try {
+                const data = parseCSV(csvText);
+                if (!data || data.length === 0) throw new Error('No data found or CSV format is incorrect.');
+                allEmployees = data.map(emp => ({ ...emp, children: [], directReports: 0, totalEmployees: 0, level: 0 }));
+                const empMap = new Map(allEmployees.map(emp => [emp.EmployeeBadge, emp]));
+                allEmployees.forEach(emp => {
+                    if (emp.ManagerBadge && empMap.has(emp.ManagerBadge)) {
+                        const manager = empMap.get(emp.ManagerBadge);
+                        manager.children.push(emp); manager.directReports++;
+                    }
+                });
+                const ceo = allEmployees.find(emp => !emp.ManagerBadge || emp.ManagerBadge.trim() === '');
+                if (!ceo) throw new Error('CEO not found (no employee with an empty ManagerBadge)');
+                function calculateStats(employee, level = 0) {
+                    employee.level = level; employee.totalEmployees = employee.children.length;
+                    employee.children.forEach(child => {
+                        calculateStats(child, level + 1);
+                        employee.totalEmployees += child.totalEmployees;
+                    });
+                }
+                calculateStats(ceo);
+                const departments = [...new Set(allEmployees.map(e => e.Department))].filter(Boolean);
+                const deptFilter = document.getElementById('deptFilter');
+                deptFilter.innerHTML = '<option value="">All Departments</option>';
+                departments.forEach(dept => {
+                    const option = document.createElement('option'); option.value = dept; option.textContent = dept;
+                    deptFilter.appendChild(option);
+                });
+                filteredEmployees = allEmployees; document.getElementById('count').textContent = allEmployees.length;
+                expandedNodes.clear(); expandedNodes.add(ceo.EmployeeBadge);
+                renderChart();
+            } catch (error) {
+                console.error('Processing Error:', error);
+                document.getElementById('chart').innerHTML = `<div class="error"><h3>⚠️ Data Processing Error</h3><p>${error.message}</p><p>Please ensure your CSV has these columns: EmployeeBadge, Name, Position, Department, ManagerBadge</p></div>`;
+            }
+        }
+        function renderChart() {
+            const ceo = filteredEmployees.find(emp => !emp.ManagerBadge || emp.ManagerBadge.trim() === '');
+            if (!ceo) { document.getElementById('chart').innerHTML = '<div class="error">CEO not found. Try clearing the department filter.</div>'; return; }
+            const chartContainer = document.getElementById('chart'); chartContainer.innerHTML = '';
+            const orgChartDiv = document.createElement('div');
+            orgChartDiv.className = 'org-chart';
+            orgChartDiv.appendChild(renderRecursive(ceo));
+            chartContainer.appendChild(orgChartDiv); applyZoom();
+        }
+        function renderRecursive(employee) {
+            const nodeWrapper = document.createElement('div'); nodeWrapper.className = 'node-wrapper';
+            const nodeDiv = createNodeDiv(employee); nodeWrapper.appendChild(nodeDiv);
+            if (employee.children.length > 0 && expandedNodes.has(employee.EmployeeBadge)) {
+                const childrenUL = document.createElement('ul');
+                employee.children.forEach(child => {
+                    const childLI = document.createElement('li');
+                    childLI.appendChild(renderRecursive(child));
+                    childrenUL.appendChild(childLI);
+                });
+                nodeWrapper.appendChild(childrenUL);
+            }
+            return nodeWrapper;
+        }
+        function createNodeDiv(employee) {
+            const nodeDiv = document.createElement('div');
+            nodeDiv.className = 'node';
+            if (employee.level === 0) {
+                nodeDiv.classList.add('is-ceo');
+            }
+            nodeDiv.onclick = () => showModal(employee);
+            // --- "LEVEL" IS REPLACED WITH "LEVEL TO CEO" ---
+            nodeDiv.innerHTML = `
+                <div class="node-header">
+                    <span class="node-badge">${employee.EmployeeBadge}</span>
+                    <div class="node-name">${employee.Name}</div>
+                    <div class="node-position">${employee.Position}</div>
+                </div>
+                <div class="node-content">
+                    <div class="node-stats">
+                        <div class="stat">
+                            <div class="stat-label">TOTAL STAFF</div>
+                            <div class="stat-value">${employee.totalEmployees}</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-label">DIRECT</div>
+                            <div class="stat-value">${employee.directReports}</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-label">LEVEL TO CEO</div>
+                            <div class="stat-value">${employee.level}</div>
+                        </div>
+                    </div>
+                </div>
+                ${employee.children.length > 0 ? `<div class="toggle-btn" onclick="event.stopPropagation(); toggleNode('${employee.EmployeeBadge}')">${expandedNodes.has(employee.EmployeeBadge) ? '−' : '+'}</div>` : ''}`;
+            return nodeDiv;
+        }
+        function applyZoom() { const chart = document.querySelector('.org-chart'); if(chart) chart.style.transform = `scale(${currentScale})`; }
+        function zoomIn() { currentScale += 0.1; applyZoom(); }
+        function zoomOut() { currentScale = Math.max(0.2, currentScale - 0.1); applyZoom(); }
+        function zoomReset() { currentScale = 1.0; applyZoom(); }
+        function toggleNode(badgeId) { if (expandedNodes.has(badgeId)) expandedNodes.delete(badgeId); else expandedNodes.add(badgeId); renderChart(); }
+        function showModal(employee) {
+            document.getElementById('modalName').textContent = employee.Name; document.getElementById('modalPosition').textContent = `${employee.Position} • ${employee.Department}`;
+            document.getElementById('modalBody').innerHTML = `<div class="modal-section"><h4><i class="fas fa-info-circle" style="margin-right: 8px;"></i>Primary Information</h4><div class="info-grid"><div><strong>Badge ID:</strong> <span>${employee.EmployeeBadge}</span></div><div><strong>Division:</strong> <span>${employee.Division || 'N/A'}</span></div><div><strong>Start Date:</strong> <span>${employee.StartDate || 'N/A'}</span></div><div><strong>Birthday:</strong> <span>${employee.Birthday || 'N/A'}</span></div></div><p><strong><i class="fas fa-envelope" style="margin-right: 8px;"></i>Email:</strong> <a href="mailto:${employee.Email}">${employee.Email}</a></p></div><div class="modal-section"><h4><i class="fas fa-file-alt" style="margin-right: 8px;"></i>Job Details</h4><strong>Job Description</strong><pre>${(employee.JobDescription || 'Not specified').replace(/\\n/g, '\n')}</pre><strong style="margin-top:15px;">Job Specification</strong><pre>${(employee.JobSpecification || 'Not specified').replace(/\\n/g, '\n')}</pre></div><div class="modal-section"><h4><i class="fas fa-sitemap" style="margin-right: 8px;"></i>Hierarchy Stats</h4><div class="info-grid"><div><strong>Total Staff:</strong> <span>${employee.totalEmployees}</span></div><div><strong>Direct Reports:</strong> <span>${employee.directReports}</span></div><div><strong>Level to CEO:</strong> <span>${employee.level}</span></div></div></div>`;
+            document.getElementById('modal').style.display = 'flex';
+        }
+        function closeModal(event) { if (!event || event.target.id === 'modal') document.getElementById('modal').style.display = 'none'; }
+        function expandAll() { if (allEmployees.length === 0) { alert('Please load data first!'); return; } allEmployees.forEach(emp => expandedNodes.add(emp.EmployeeBadge)); renderChart(); }
+        function collapseAll() {
+            if (allEmployees.length === 0) { alert('Please load data first!'); return; }
+            expandedNodes.clear();
+            const ceo = allEmployees.find(emp => !emp.ManagerBadge || emp.ManagerBadge.trim() === '');
+            if (ceo) expandedNodes.add(ceo.EmployeeBadge); renderChart();
+        }
+        function filterByDepartment() {
+            const dept = document.getElementById('deptFilter').value;
+            const ceo = allEmployees.find(emp => !emp.ManagerBadge || emp.ManagerBadge.trim() === '');
+            if (dept) {
+                const deptEmployees = new Set(allEmployees.filter(e => e.Department === dept).map(e => e.EmployeeBadge));
+                if (ceo) deptEmployees.add(ceo.EmployeeBadge);
+                function getAllParents(badge, set) { const emp = allEmployees.find(e => e.EmployeeBadge === badge); if (emp && emp.ManagerBadge) { set.add(emp.ManagerBadge); getAllParents(emp.ManagerBadge, set); } }
+                const initialSet = new Set(deptEmployees);
+                initialSet.forEach(badge => getAllParents(badge, deptEmployees));
+                filteredEmployees = allEmployees.filter(e => deptEmployees.has(e.EmployeeBadge));
+            } else filteredEmployees = allEmployees;
+            filteredEmployees.forEach(emp => expandedNodes.add(emp.EmployeeBadge));
+            renderChart();
+        }
+        function exportToCSV() {
+            if (allEmployees.length === 0) { alert('Please load data first!'); return; }
+            let csv = 'EmployeeBadge,Name,Position,Department,Division,Email,ManagerBadge,TotalEmployees,DirectReports,Level\n';
+            allEmployees.forEach(emp => { csv += `"${emp.EmployeeBadge}","${emp.Name}","${emp.Position}","${emp.Department}","${emp.Division || ''}","${emp.Email}","${emp.ManagerBadge || ''}","${emp.totalEmployees}","${emp.directReports}","${emp.level}"\n`; });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob); const a = document.createElement('a');
+            a.href = url; a.download = 'org-chart-export.csv'; a.click(); URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
